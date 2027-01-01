@@ -508,4 +508,19 @@
 
   renderList();
   syncFromCloud();
+
+  if (CAN_USE_CLOUD) {
+    setTimeout(() => {
+      fetch('/api/visit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          page: window.location.pathname || '/guestbook.html',
+          referrer: document.referrer || '',
+          screen: `${window.screen.width}x${window.screen.height}`
+        })
+      }).catch(() => {});
+    }, 600);
+  }
 })();

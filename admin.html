@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>访客统计后台 · KEJIEXIN</title>
+  <meta name="robots" content="noindex, nofollow" />
+  <style>
+    :root {
+      --bg: #FFFCEB;
+      --card: rgba(255, 255, 255, 0.92);
+      --ink: #241F19;
+      --soft: #6F6457;
+      --accent: #E8822A;
+      --border: rgba(36, 31, 25, 0.1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'PingFang SC', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 20% 0%, #FFFFFF 0%, #FFFCEB 45%, #F8E8AF 100%);
+      color: var(--ink);
+      min-height: 100vh;
+      padding: 24px 16px 60px;
+    }
+    .wrap { max-width: 1080px; margin: 0 auto; }
+    .top-bar {
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+      margin-bottom: 22px;
+    }
+    .top-bar h1 { font-size: 1.45rem; font-weight: 800; }
+    .top-actions { display: flex; gap: 10px; align-items: center; }
+    .btn {
+      border: 1px solid var(--border); background: #fff; color: var(--ink);
+      padding: 8px 14px; border-radius: 999px; font-size: 0.86rem; font-weight: 600;
+      cursor: pointer; text-decoration: none; transition: transform .15s, background .15s;
+    }
+    .btn:hover { background: #FFF7D6; transform: translateY(-1px); }
+    .btn.primary { background: linear-gradient(135deg, #F3A23B, #E2692B); color: #fff; border: none; }
+    .gate {
+      max-width: 400px; margin: 12vh auto 0; background: var(--card);
+      border: 1px solid var(--border); border-radius: 22px; padding: 28px 24px;
+      box-shadow: 0 18px 40px rgba(155, 118, 40, 0.12); text-align: center;
+    }
+    .gate h2 { font-size: 1.25rem; margin-bottom: 8px; }
+    .gate p { font-size: 0.88rem; color: var(--soft); margin-bottom: 18px; }
+    .gate input {
+      width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border);
+      font-size: 0.95rem; margin-bottom: 12px; outline: none;
+    }
+    .gate input:focus { border-color: var(--accent); }
+    .gate .err { color: #C93B2B; font-size: 0.84rem; min-height: 20px; margin-bottom: 8px; }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px;
+    }
+    .stat-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 18px 16px; box-shadow: 0 8px 24px rgba(155, 118, 40, 0.08);
+    }
+    .stat-card span { font-size: 0.8rem; color: var(--soft); display: block; margin-bottom: 6px; }
+    .stat-card strong { font-size: 1.85rem; font-weight: 800; color: var(--ink); }
+    .pills-row {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 18px;
+    }
+    .panel {
+      background: var(--card); border: 1px solid var(--border); border-radius: 18px;
+      padding: 16px 18px; box-shadow: 0 8px 24px rgba(155, 118, 40, 0.08);
+    }
+    .panel h3 { font-size: 0.95rem; margin-bottom: 12px; color: var(--ink); }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      background: #FFF6D6; border: 1px solid rgba(232, 130, 42, 0.25);
+      border-radius: 999px; padding: 5px 12px; font-size: 0.82rem; font-weight: 600;
+    }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+    th, td { text-align: left; padding: 10px 10px; border-bottom: 1px solid rgba(36, 31, 25, 0.07); }
+    th { font-size: 0.78rem; color: var(--soft); font-weight: 700; white-space: nowrap; }
+    td { vertical-align: top; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem;
+      background: #F4EFE0; color: #5C4B32; font-weight: 600; white-space: nowrap;
+    }
+    .sub { font-size: 0.76rem; color: var(--soft); margin-top: 2px; word-break: break-all; }
+    .hidden { display: none !important; }
+    @media (max-width: 760px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .pills-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div id="gateBox" class="gate">
+      <h2>🔒 站长访客统计</h2>
+      <p>输入站长口令查看谁来访问过你的网站</p>
+      <form id="loginForm">
+        <input id="keyInput" type="password" placeholder="输入站长口令" autocomplete="current-password" required />
+        <div id="gateErr" class="err"></div>
+        <button type="submit" class="btn primary" style="width:100%;padding:11px;">进入后台</button>
+      </form>
+    </div>
+
+    <div id="dashBox" class="hidden">
+      <div class="top-bar">
+        <h1>📊 KEJIEXIN 访客记录</h1>
+        <div class="top-actions">
+          <button id="btnRefresh" class="btn primary" type="button">刷新数据</button>
+          <a href="./index.html" class="btn">返回主页</a>
+          <button id="btnLogout" class="btn" type="button">退出</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card"><span>总访问量 (PV)</span><strong id="stTotalPV">-</strong></div>
+        <div class="stat-card"><span>独立访客 (UV)</span><strong id="stTotalUV">-</strong></div>
+        <div class="stat-card"><span>今日访问 (PV)</span><strong id="stTodayPV">-</strong></div>
+        <div class="stat-card"><span>今日访客 (UV)</span><strong id="stTodayUV">-</strong></div>
+      </div>
+
+      <div class="pills-row">
+        <div class="panel">
+          <h3>🌍 访客城市分布</h3>
+          <div class="chips" id="cityChips"></div>
+        </div>
+        <div class="panel">
+          <h3>📱 设备分布</h3>
+          <div class="chips" id="deviceChips"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>🕒 最近 100 条访客记录</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>时间（北京时间）</th>
+                <th>页面</th>
+                <th>地区 / 运营商</th>
+                <th>设备 / 浏览器</th>
+                <th>脱敏 IP / 访客 ID</th>
+                <th>来源</th>
+              </tr>
+            </thead>
+            <tbody id="visitRows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const KEY_STORE = 'kejiexin_admin_key_v1';
+      const gateBox = document.getElementById('gateBox');
+      const dashBox = document.getElementById('dashBox');
+      const loginForm = document.getElementById('loginForm');
+      const keyInput = document.getElementById('keyInput');
+      const gateErr = document.getElementById('gateErr');
+      const btnRefresh = document.getElementById('btnRefresh');
+      const btnLogout = document.getElementById('btnLogout');
+
+      function esc(s) {
+        return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      function fmtTime(ts) {
+        const d = new Date(Number(ts));
+        return d.toLocaleString('zh-CN', {
+          timeZone: 'Asia/Shanghai',
+          month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit', second: '2-digit',
+          hour12: false
+        });
+      }
+
+      function fmtPage(p) {
+        if (!p || p === '/' || p === '/index.html') return '个人主页';
+        if (p.includes('guestbook')) return '访客留言板';
+        return p;
+      }
+
+      function renderChips(elId, items) {
+        const el = document.getElementById(elId);
+        if (!items || !items.length) {
+          el.innerHTML = '<span class="sub">暂无数据</span>';
+          return;
+        }
+        el.innerHTML = items.map((i) => `<span class="chip">${esc(i.label)} · ${i.cnt}</span>`).join('');
+      }
+
+      async function loadData(key) {
+        gateErr.textContent = '';
+        btnRefresh.textContent = '加载中…';
+        try {
+          const res = await fetch('/api/visit?limit=100&key=' + encodeURIComponent(key), { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            sessionStorage.removeItem(KEY_STORE);
+            gateBox.classList.remove('hidden');
+            dashBox.classList.add('hidden');
+            gateErr.textContent = data.error || '验证失败';
+            return;
+          }
+          sessionStorage.setItem(KEY_STORE, key);
+          gateBox.classList.add('hidden');
+          dashBox.classList.remove('hidden');
+
+          document.getElementById('stTotalPV').textContent = data.stats.totalPV;
+          document.getElementById('stTotalUV').textContent = data.stats.totalUV;
+          document.getElementById('stTodayPV').textContent = data.stats.todayPV;
+          document.getElementById('stTodayUV').textContent = data.stats.todayUV;
+
+          renderChips('cityChips', data.topCities);
+          renderChips('deviceChips', data.topDevices);
+
+          const tbody = document.getElementById('visitRows');
+          if (!data.visits.length) {
+            tbody.innerHTML = '<tr><td colspan="6" class="sub">还没有访客记录，先去分享你的网址吧！</td></tr>';
+          } else {
+            tbody.innerHTML = data.visits.map((v) => {
+              const loc = [v.country, v.region, v.city].filter(Boolean).join(' · ') || '未知地区';
+              const ref = v.referrer ? v.referrer.replace(/^https?:\/\//, '').slice(0, 42) : '直接打开 / 微信分享';
+              return `<tr>
+                <td style="white-space:nowrap;">${esc(fmtTime(v.visited_at))}</td>
+                <td><span class="badge">${esc(fmtPage(v.page))}</span></td>
+                <td><strong>${esc(loc)}</strong><div class="sub">${esc(v.isp || '')}</div></td>
+                <td><strong>${esc(v.device)}</strong><div class="sub">${esc(v.browser)}${v.screen ? ' · ' + esc(v.screen) : ''}</div></td>
+                <td><code>${esc(v.ip_mask)}</code><div class="sub">#${esc(v.visitor_hash.slice(0, 6))}</div></td>
+                <td><div class="sub">${esc(ref)}</div></td>
+              </tr>`;
+            }).join('');
+          }
+        } catch (err) {
+          gateErr.textContent = '网络错误：' + err.message;
+        } finally {
+          btnRefresh.textContent = '刷新数据';
+        }
+      }
+
+      loginForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const k = keyInput.value.trim();
+        if (k) loadData(k);
+      });
+
+      btnRefresh.addEventListener('click', () => {
+        const k = sessionStorage.getItem(KEY_STORE);
+        if (k) loadData(k);
+      });
+
+      btnLogout.addEventListener('click', () => {
+        sessionStorage.removeItem(KEY_STORE);
+        keyInput.value = '';
+        dashBox.classList.add('hidden');
+        gateBox.classList.remove('hidden');
+      });
+
+      const saved = sessionStorage.getItem(KEY_STORE);
+      if (saved) loadData(saved);
+    })();
+  </script>
+</body>
+</html>

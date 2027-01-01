@@ -1012,4 +1012,20 @@
   }
 
   boot();
+
+  // Lightweight async visitor beacon (never blocks page load; skipped on file://)
+  if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+    setTimeout(() => {
+      fetch('/api/visit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        keepalive: true,
+        body: JSON.stringify({
+          page: window.location.pathname || '/',
+          referrer: document.referrer || '',
+          screen: `${window.screen.width}x${window.screen.height}`
+        })
+      }).catch(() => {});
+    }, 600);
+  }
 })();
