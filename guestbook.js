@@ -1,14 +1,17 @@
 /**
- * KEJIEXIN Guestbook Frontend Project
- * - Persistent localStorage messages, likes, and nested replies
- * - Tag filtering, keyword search, sorting, URL ?tag=CSGO prefill
- * - Interactive host avatar reaction on submit
+ * KEJIEXIN Guestbook Frontend
+ * - Cloud shared guestbook via Cloudflare Pages Functions + D1 (/api/guestbook)
+ * - Automatic localStorage fallback when opened locally via file://
+ * - Tag filtering, keyword search, sorting, likes, nested replies, URL ?tag=CSGO prefill
  */
 (function () {
   'use strict';
 
   const STORAGE_KEY = 'kejiexin_guestbook_v3';
   const LIKED_KEY = 'kejiexin_guestbook_liked_v3';
+  const TOKENS_KEY = 'kejiexin_guestbook_tokens_v1';
+  const API_URL = '/api/guestbook';
+  const CAN_USE_CLOUD = window.location.protocol === 'http:' || window.location.protocol === 'https:';
 
   const TAG_LABELS = {
     CSGO: '🎯 CS2 开黑',
@@ -16,8 +19,6 @@
     AI: '🤖 AI 爱好者',
     '打卡': '☀️ 路过打卡'
   };
-
-  const REMOVED_SEED_IDS = new Set(['seed-2', 'seed-3', 'seed-4']);
 
   const DEFAULT_MESSAGES = [
     {
@@ -30,7 +31,6 @@
       createdAt: Date.now() - 1000 * 60 * 60 * 18,
       likes: 0,
       pinned: true,
-      owned: false,
       replies: []
     }
   ];
@@ -52,8 +52,11 @@
   const statLikes = document.getElementById('statLikes');
   const hostAvatar = document.getElementById('hostAvatar');
   const hostSpeech = document.getElementById('hostSpeech');
+  const storageBadge = document.getElementById('storageBadge');
+  const submitBtn = form ? form.querySelector('.gb-submit-btn') : null;
   const toastEl = document.getElementById('toast');
 
+  let cloudMode = CAN_USE_CLOUD;
   let selectedTag = 'CSGO';
   let selectedAvatar = '🎮';
   let activeFilter = 'ALL';
@@ -61,27 +64,20 @@
   let sortBy = 'newest';
   let openReplyId = null;
   let lastAddedId = null;
+  let isSubmitting = false;
 
-  function loadMessages() {
+  function loadLocalMessages() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          const cleaned = parsed.filter((m) => m && !REMOVED_SEED_IDS.has(m.id));
-          if (cleaned.length > 0) {
-            if (cleaned.length !== parsed.length) {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
-            }
-            return cleaned;
-          }
-        }
+        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
       }
     } catch (_) {}
     return DEFAULT_MESSAGES.map((m) => ({ ...m, replies: [...m.replies] }));
   }
 
-  function saveMessages() {
+  function saveLocalMessages() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
     } catch (_) {}
@@ -101,8 +97,27 @@
     } catch (_) {}
   }
 
-  let messages = loadMessages();
+  function loadTokens() {
+    try {
+      const raw = localStorage.getItem(TOKENS_KEY);
+      if (raw) return JSON.parse(raw) || {};
+    } catch (_) {}
+    return {};
+  }
+
+  function saveTokens() {
+    try {
+      localStorage.setItem(TOKENS_KEY, JSON.stringify(deleteTokens));
+    } catch (_) {}
+  }
+
+  let messages = loadLocalMessages();
   const likedIds = loadLikedSet();
+  const deleteTokens = loadTokens();
+
+  function setBadge(text) {
+    if (storageBadge) storageBadge.textContent = text;
+  }
 
   let toastTimer = null;
   function showToast(msg) {
@@ -131,11 +146,11 @@
 
   function reactHost(expr, speech) {
     if (!hostAvatar || !hostSpeech) return;
-    hostAvatar.src = `./assets/expressions/${expr}.png`;
+    hostAvatar.src = `./assets/expressions/${expr}.webp`;
     hostSpeech.textContent = speech;
     clearTimeout(reactHost._t);
     reactHost._t = setTimeout(() => {
-      hostAvatar.src = './assets/expressions/smile.png';
+      hostAvatar.src = './assets/expressions/smile.webp';
       hostSpeech.textContent = '来了就留句话再走吧。';
     }, 3200);
   }
@@ -144,6 +159,48 @@
     statTotal.textContent = String(messages.length);
     statCsgo.textContent = String(messages.filter((m) => m.tag === 'CSGO').length);
     statLikes.textContent = String(messages.reduce((sum, m) => sum + (m.likes || 0), 0));
+  }
+
+  async function apiPost(payload) {
+    const res = await fetch(API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      throw new Error(data.error || '请求失败');
+    }
+    return data;
+  }
+
+  async function syncFromCloud() {
+    if (!CAN_USE_CLOUD) {
+      cloudMode = false;
+      setBadge('本地离线模式');
+      renderList();
+      return;
+    }
+    try {
+      setBadge('同步云端留言中…');
+      const res = await fetch(API_URL, { cache: 'no-store' });
+      const data = await res.json();
+      if (!res.ok || !data.ok || !Array.isArray(data.messages)) {
+        throw new Error(data.error || 'Cloud unavailable');
+      }
+      cloudMode = true;
+      messages = data.messages.map((m) => ({
+        ...m,
+        owned: Boolean(deleteTokens[m.id])
+      }));
+      saveLocalMessages();
+      setBadge('云端实时同步');
+      renderList();
+    } catch (_) {
+      cloudMode = false;
+      setBadge('本地即时保存');
+      renderList();
+    }
   }
 
   function renderList() {
@@ -178,8 +235,9 @@
       const card = document.createElement('article');
       card.className = 'msg-card' + (m.pinned ? ' pinned' : '') + (m.id === lastAddedId ? ' just-added' : '');
       const isLiked = likedIds.has(m.id);
+      const canDelete = Boolean(m.owned || deleteTokens[m.id]) && !m.pinned;
       const avaHtml = m.avatar === 'HOST'
-        ? `<img src="./assets/expressions/wink.png" alt="KEJIEXIN" />`
+        ? `<img src="./assets/expressions/wink.webp" alt="KEJIEXIN" />`
         : escapeHtml(m.avatar || '✨');
 
       const repliesHtml = (m.replies || []).map((r) => `
@@ -220,14 +278,15 @@
           <button type="button" class="act-btn" data-toggle-reply="${m.id}">
             💬 回复${m.replies && m.replies.length ? ` (${m.replies.length})` : ''}
           </button>
-          ${m.owned ? `<button type="button" class="act-btn danger" data-delete="${m.id}">🗑 删除</button>` : ''}
+          ${canDelete ? `<button type="button" class="act-btn danger" data-delete="${m.id}">🗑 删除</button>` : ''}
         </div>
         ${(repliesHtml || replyFormHtml) ? `<div class="replies-box">${repliesHtml}${replyFormHtml}</div>` : ''}
       `;
 
-      // Bind card actions
-      card.querySelector('[data-like]').addEventListener('click', () => {
-        if (likedIds.has(m.id)) {
+      // Like action
+      card.querySelector('[data-like]').addEventListener('click', async () => {
+        const delta = likedIds.has(m.id) ? -1 : 1;
+        if (delta < 0) {
           likedIds.delete(m.id);
           m.likes = Math.max(0, (m.likes || 0) - 1);
         } else {
@@ -236,8 +295,16 @@
           reactHost('wink', '谢谢你的点赞！');
         }
         saveLikedSet();
-        saveMessages();
+        saveLocalMessages();
         renderList();
+
+        if (cloudMode) {
+          try {
+            const res = await apiPost({ action: 'like', messageId: m.id, delta });
+            m.likes = res.likes;
+            renderList();
+          } catch (_) {}
+        }
       });
 
       card.querySelector('[data-toggle-reply]').addEventListener('click', () => {
@@ -247,9 +314,19 @@
 
       const delBtn = card.querySelector('[data-delete]');
       if (delBtn) {
-        delBtn.addEventListener('click', () => {
+        delBtn.addEventListener('click', async () => {
+          if (cloudMode) {
+            try {
+              await apiPost({ action: 'delete', messageId: m.id, deleteToken: deleteTokens[m.id] || '' });
+            } catch (err) {
+              showToast(err.message || '删除失败');
+              return;
+            }
+          }
+          delete deleteTokens[m.id];
+          saveTokens();
           messages = messages.filter((item) => item.id !== m.id);
-          saveMessages();
+          saveLocalMessages();
           renderList();
           showToast('已删除这条留言');
         });
@@ -257,7 +334,7 @@
 
       const rForm = card.querySelector('[data-reply-form]');
       if (rForm) {
-        rForm.addEventListener('submit', (e) => {
+        rForm.addEventListener('submit', async (e) => {
           e.preventDefault();
           const rName = rForm.querySelector('.reply-name').value.trim();
           const rText = rForm.querySelector('.reply-text').value.trim();
@@ -265,18 +342,31 @@
             showToast('请填写昵称和回复内容');
             return;
           }
-          m.replies = m.replies || [];
-          m.replies.push({
+
+          let newReply = {
             id: 'rep-' + Date.now(),
             name: rName,
             text: rText,
             createdAt: Date.now()
-          });
+          };
+
+          if (cloudMode) {
+            try {
+              const res = await apiPost({ action: 'reply', messageId: m.id, name: rName, text: rText });
+              newReply = res.reply;
+            } catch (err) {
+              showToast('回复失败：' + (err.message || '网络异常'));
+              return;
+            }
+          }
+
+          m.replies = m.replies || [];
+          m.replies.push(newReply);
           openReplyId = null;
-          saveMessages();
+          saveLocalMessages();
           renderList();
           reactHost('laugh', '收到新回复啦！');
-          showToast('回复发布成功');
+          showToast(cloudMode ? '回复已同步到云端 ✨' : '回复发布成功');
         });
       }
 
@@ -310,8 +400,10 @@
     }
   });
 
-  form.addEventListener('submit', (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (isSubmitting) return;
+
     const name = nameInput.value.trim();
     const meta = metaInput.value.trim();
     const content = contentInput.value.trim();
@@ -326,33 +418,65 @@
       return;
     }
 
-    const newMsg = {
-      id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-      name,
-      tag: selectedTag,
-      avatar: selectedAvatar,
-      meta,
-      content,
-      createdAt: Date.now(),
-      likes: 0,
-      pinned: false,
-      owned: true,
-      replies: []
-    };
+    isSubmitting = true;
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = '发布中…';
+    }
 
-    messages.unshift(newMsg);
-    lastAddedId = newMsg.id;
-    saveMessages();
-    contentInput.value = '';
-    charUsed.textContent = '0';
+    try {
+      let newMsg;
+      if (cloudMode) {
+        const res = await apiPost({
+          action: 'create',
+          name,
+          tag: selectedTag,
+          avatar: selectedAvatar,
+          meta,
+          content
+        });
+        newMsg = { ...res.message, owned: true };
+        if (res.deleteToken) {
+          deleteTokens[newMsg.id] = res.deleteToken;
+          saveTokens();
+        }
+      } else {
+        newMsg = {
+          id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name,
+          tag: selectedTag,
+          avatar: selectedAvatar,
+          meta,
+          content,
+          createdAt: Date.now(),
+          likes: 0,
+          pinned: false,
+          owned: true,
+          replies: []
+        };
+      }
 
-    // Ensure user immediately sees their new note
-    activeFilter = 'ALL';
-    filterPills.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'ALL'));
-    renderList();
+      messages.unshift(newMsg);
+      lastAddedId = newMsg.id;
+      saveLocalMessages();
+      contentInput.value = '';
+      charUsed.textContent = '0';
 
-    reactHost('laugh', `谢谢 ${name} 的留言！`);
-    showToast('留言发布成功，已保存到本地 ✨');
+      activeFilter = 'ALL';
+      filterPills.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'ALL'));
+      renderList();
+
+      reactHost('laugh', `谢谢 ${name} 的留言！`);
+      showToast(cloudMode ? '留言发布成功，所有人都能看到了 ✨' : '留言已保存到本地 ✨');
+    } catch (err) {
+      showToast('发布失败：' + (err.message || '请稍后重试'));
+    } finally {
+      isSubmitting = false;
+      if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '发布留言 ✨';
+      }
+    }
   });
 
   // Filters, Search, Sort
@@ -383,4 +507,5 @@
   }
 
   renderList();
+  syncFromCloud();
 })();

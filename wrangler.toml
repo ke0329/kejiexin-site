@@ -1,0 +1,8 @@
+name = "kejiexin"
+compatibility_date = "2026-12-31"
+pages_build_output_dir = "."
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kejiexin-guestbook"
+database_id = "39c9d9e2-7c7f-4801-8435-48b9797df8d9"

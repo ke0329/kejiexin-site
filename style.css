@@ -368,7 +368,7 @@ code {
   width: 100%;
   height: 100%;
   display: block;
-  touch-action: none;
+  touch-action: pan-y;
   cursor: default;
 }
 
@@ -1633,8 +1633,8 @@ code {
     letter-spacing: 0.14em;
   }
   .hero-portrait-stage {
-    width: min(96vw, 64vh, 500px);
-    height: min(96vw, 64vh, 500px);
+    width: min(78vw, 48vh, 370px);
+    height: min(78vw, 48vh, 370px);
   }
   .project-card-images {
     grid-template-columns: 1fr;

@@ -751,22 +751,17 @@
     }
   }
 
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
-    if (drag.active) return;
-    const { x, y } = engine.clientToNDC(e.clientX, e.clientY);
-    const hit = engine.pickUVAtNDC(x, y);
-    if (!hit) return;
+  let touchCandidate = null;
 
-    e.preventDefault();
+  function beginActiveDrag(pointerId, hit, startX, startY, clientX, clientY) {
     drag.active = true;
-    drag.pointerId = e.pointerId;
+    drag.pointerId = pointerId;
     drag.grabUV.u = hit.u;
     drag.grabUV.v = hit.v;
-    drag.startNDC.x = x;
-    drag.startNDC.y = y;
-    drag.startClient.x = e.clientX;
-    drag.startClient.y = e.clientY;
+    drag.startNDC.x = startX;
+    drag.startNDC.y = startY;
+    drag.startClient.x = clientX;
+    drag.startClient.y = clientY;
     drag.currDeltaNDC.x = 0;
     drag.currDeltaNDC.y = 0;
     drag.currDistPx = 0;
@@ -775,15 +770,63 @@
     drag.hasDeformed = false;
 
     if (canvas.setPointerCapture) {
-      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+      try { canvas.setPointerCapture(pointerId); } catch (_) {}
     }
     engine.setGrab(true, hit.u, hit.v, 0, 0);
     canvas.classList.add('is-grabbing');
     canvas.classList.remove('can-grab');
+    needsRender = true;
+  }
+
+  canvas.addEventListener('touchmove', (e) => {
+    if (drag.active) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (drag.active) return;
+    const { x, y } = engine.clientToNDC(e.clientX, e.clientY);
+    const hit = engine.pickUVAtNDC(x, y);
+    if (!hit) return;
+
+    if (e.pointerType === 'touch') {
+      // Defer capture on touch so vertical swipes scroll the page smoothly without getting stuck
+      touchCandidate = {
+        pointerId: e.pointerId,
+        hit,
+        startNDC: { x, y },
+        startClient: { x: e.clientX, y: e.clientY }
+      };
+      return;
+    }
+
+    e.preventDefault();
+    beginActiveDrag(e.pointerId, hit, x, y, e.clientX, e.clientY);
   });
 
   window.addEventListener('pointermove', (e) => {
+    if (touchCandidate && e.pointerId === touchCandidate.pointerId) {
+      const dxPx = Math.abs(e.clientX - touchCandidate.startClient.x);
+      const dyPx = Math.abs(e.clientY - touchCandidate.startClient.y);
+      if (dxPx >= 6 || dyPx >= 6) {
+        if (dyPx > dxPx * 1.15) {
+          // Vertical scroll gesture: release immediately so page scrolls natively
+          touchCandidate = null;
+          return;
+        }
+        // Horizontal / diagonal cheek pull: lock into Q-bouncy face stretch
+        const tc = touchCandidate;
+        touchCandidate = null;
+        beginActiveDrag(tc.pointerId, tc.hit, tc.startNDC.x, tc.startNDC.y, tc.startClient.x, tc.startClient.y);
+      } else {
+        return;
+      }
+    }
+
     if (!drag.active) {
+      if (e.pointerType === 'touch') return;
       const { x, y } = engine.clientToNDC(e.clientX, e.clientY);
       const hit = engine.pickUVAtNDC(x, y);
       canvas.classList.toggle('can-grab', Boolean(hit));
@@ -817,9 +860,11 @@
   });
 
   window.addEventListener('pointerup', (e) => {
+    if (touchCandidate && e.pointerId === touchCandidate.pointerId) touchCandidate = null;
     if (drag.active && (drag.pointerId === null || e.pointerId === drag.pointerId)) releaseDrag('pointerup');
   });
   window.addEventListener('pointercancel', (e) => {
+    if (touchCandidate && e.pointerId === touchCandidate.pointerId) touchCandidate = null;
     if (drag.active && (drag.pointerId === null || e.pointerId === drag.pointerId)) releaseDrag('cancel');
   });
   canvas.addEventListener('lostpointercapture', () => {
