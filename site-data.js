@@ -345,11 +345,11 @@ window.KE_SITE_DATA = {
     {
       id: 'douyin',
       platform: '抖音 / TikTok',
-      displayName: 'KEJIEXIN',
-      handle: '抖音号 070329211x',
-      copyValue: '070329211x',
+      displayName: 'kjxlikebasketbal',
+      handle: '抖音号 kjxlikebasketbal',
+      copyValue: 'kjxlikebasketbal',
       badge: '日常与游戏',
-      cardImg: './assets/social/douyin_card.png',
+      cardImg: './assets/social/douyin_card.jpg',
       href: '',
       actionLabel: '放大扫码'
     },
