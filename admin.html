@@ -80,11 +80,38 @@
       display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.75rem;
       background: #F4EFE0; color: #5C4B32; font-weight: 600; white-space: nowrap;
     }
+    .ip-bar {
+      display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px;
+    }
+    .ip-bar input {
+      flex: 1; min-width: 210px; padding: 10px 14px; border-radius: 12px;
+      border: 1px solid var(--border); font-size: 0.9rem; outline: none; background: #fff;
+    }
+    .ip-bar input:focus { border-color: var(--accent); }
+    .ip-result {
+      background: #FFFDF3; border: 1px solid rgba(232, 130, 42, 0.25);
+      border-radius: 14px; padding: 14px 16px; font-size: 0.86rem; line-height: 1.7;
+    }
+    .ip-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 8px;
+    }
+    .ip-kv span { display: block; font-size: 0.74rem; color: var(--soft); }
+    .ip-kv strong { font-size: 0.88rem; color: var(--ink); word-break: break-all; }
+    .ip-btn {
+      margin-left: 6px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(232,130,42,0.35);
+      background: #FFF6D6; color: #9A4E10; font-size: 0.72rem; font-weight: 600; cursor: pointer;
+    }
+    .ip-btn:hover { background: #FDE7A8; }
+    .dev-tag {
+      display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem;
+      font-weight: 700; margin-top: 4px; white-space: nowrap;
+    }
     .sub { font-size: 0.76rem; color: var(--soft); margin-top: 2px; word-break: break-all; }
     .hidden { display: none !important; }
     @media (max-width: 760px) {
       .stats-grid { grid-template-columns: repeat(2, 1fr); }
       .pills-row { grid-template-columns: 1fr; }
+      .ip-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -128,6 +155,15 @@
         </div>
       </div>
 
+      <div class="panel" id="ipLookupPanel" style="margin-bottom: 18px;">
+        <h3>🔎 IP 归属地分析</h3>
+        <form id="ipLookupForm" class="ip-bar">
+          <input id="ipLookupInput" type="text" placeholder="输入或点击下方访客 IP，分析所在省市、运营商、是否代理/机房…" required />
+          <button id="btnIpLookup" type="submit" class="btn primary">查询归属地</button>
+        </form>
+        <div id="ipLookupResult" class="ip-result hidden"></div>
+      </div>
+
       <div class="panel">
         <h3>🕒 最近 100 条访客记录</h3>
         <div class="table-wrap">
@@ -137,8 +173,8 @@
                 <th>时间（北京时间）</th>
                 <th>页面</th>
                 <th>地区 / 运营商</th>
-                <th>设备 / 浏览器</th>
-                <th>脱敏 IP / 访客 ID</th>
+                <th>具体机型 / 浏览器</th>
+                <th>完整 IP / 访客 ID</th>
                 <th>来源</th>
               </tr>
             </thead>
@@ -180,13 +216,27 @@
         return p;
       }
 
-      function renderChips(elId, items) {
+      const DEV_PALETTE = [
+        ['#FFF1D6', '#9A4E10'],
+        ['#E0F2FE', '#075985'],
+        ['#DCFCE7', '#166534'],
+        ['#F3E8FF', '#6B21A8'],
+        ['#FCE7F3', '#9D174D'],
+        ['#E0E7FF', '#3730A3']
+      ];
+
+      function renderChips(elId, items, showDevices) {
         const el = document.getElementById(elId);
         if (!items || !items.length) {
           el.innerHTML = '<span class="sub">暂无数据</span>';
           return;
         }
-        el.innerHTML = items.map((i) => `<span class="chip">${esc(i.label)} · ${i.cnt}</span>`).join('');
+        el.innerHTML = items.map((i) => {
+          const detail = showDevices && i.devices !== undefined
+            ? `${i.devices} 部设备 (${i.cnt}次)`
+            : `${i.cnt}次`;
+          return `<span class="chip">${esc(i.label)} · ${esc(detail)}</span>`;
+        }).join('');
       }
 
       async function loadData(key) {
@@ -211,8 +261,8 @@
           document.getElementById('stTodayPV').textContent = data.stats.todayPV;
           document.getElementById('stTodayUV').textContent = data.stats.todayUV;
 
-          renderChips('cityChips', data.topCities);
-          renderChips('deviceChips', data.topDevices);
+          renderChips('cityChips', data.topCities, false);
+          renderChips('deviceChips', data.topDevices, true);
 
           const tbody = document.getElementById('visitRows');
           if (!data.visits.length) {
@@ -221,15 +271,32 @@
             tbody.innerHTML = data.visits.map((v) => {
               const loc = [v.country, v.region, v.city].filter(Boolean).join(' · ') || '未知地区';
               const ref = v.referrer ? v.referrer.replace(/^https?:\/\//, '').slice(0, 42) : '直接打开 / 微信分享';
+              const canLookup = v.ip_mask && !v.ip_mask.includes('*') && v.ip_mask !== 'unknown';
+              const lookupBtn = canLookup ? `<button type="button" class="ip-btn" data-lookup-ip="${esc(v.ip_mask)}">查归属地</button>` : '';
+              const dNo = Number(v.device_no || 0);
+              const dVisits = Number(v.device_visits || 1);
+              const [bg, fg] = DEV_PALETTE[Math.max(0, dNo - 1) % DEV_PALETTE.length];
+              const devBadge = dVisits > 1
+                ? `<div class="dev-tag" style="background:${bg};color:${fg};">🔁 同一设备 #${dNo} · 共来过 ${dVisits} 次</div>`
+                : `<div class="dev-tag" style="background:#F3F4F6;color:#52525B;">设备 #${dNo || '?'} · 首次来访</div>`;
               return `<tr>
                 <td style="white-space:nowrap;">${esc(fmtTime(v.visited_at))}</td>
                 <td><span class="badge">${esc(fmtPage(v.page))}</span></td>
                 <td><strong>${esc(loc)}</strong><div class="sub">${esc(v.isp || '')}</div></td>
-                <td><strong>${esc(v.device)}</strong><div class="sub">${esc(v.browser)}${v.screen ? ' · ' + esc(v.screen) : ''}</div></td>
-                <td><code>${esc(v.ip_mask)}</code><div class="sub">#${esc(v.visitor_hash.slice(0, 6))}</div></td>
+                <td><strong>${esc(v.device)}</strong><div class="sub">${esc(v.browser)}${v.screen ? ' · ' + esc(v.screen) : ''}</div>${devBadge}</td>
+                <td><code>${esc(v.ip_mask)}</code>${lookupBtn}<div class="sub">#${esc(v.visitor_hash.slice(0, 6))}</div></td>
                 <td><div class="sub">${esc(ref)}</div></td>
               </tr>`;
             }).join('');
+
+            tbody.querySelectorAll('[data-lookup-ip]').forEach((btn) => {
+              btn.addEventListener('click', () => {
+                const ip = btn.getAttribute('data-lookup-ip');
+                ipLookupInput.value = ip;
+                runIpLookup(ip);
+                document.getElementById('ipLookupPanel').scrollIntoView({ behavior: 'smooth', block: 'center' });
+              });
+            });
           }
         } catch (err) {
           gateErr.textContent = '网络错误：' + err.message;
@@ -237,6 +304,53 @@
           btnRefresh.textContent = '刷新数据';
         }
       }
+
+      const ipLookupForm = document.getElementById('ipLookupForm');
+      const ipLookupInput = document.getElementById('ipLookupInput');
+      const ipLookupResult = document.getElementById('ipLookupResult');
+      const btnIpLookup = document.getElementById('btnIpLookup');
+
+      async function runIpLookup(ip) {
+        const key = sessionStorage.getItem(KEY_STORE) || '';
+        if (!key || !ip) return;
+        ipLookupResult.classList.remove('hidden');
+        ipLookupResult.innerHTML = '正在查询 IP 归属地…';
+        btnIpLookup.disabled = true;
+        try {
+          const res = await fetch('/api/ip-lookup?key=' + encodeURIComponent(key) + '&ip=' + encodeURIComponent(ip.trim()), { cache: 'no-store' });
+          const data = await res.json();
+          if (!res.ok || !data.ok) {
+            ipLookupResult.innerHTML = `<span style="color:#C93B2B;">${esc(data.error || '查询失败')}</span>`;
+            return;
+          }
+          const info = data.info;
+          const place = [info.country, info.region, info.city, info.district].filter(Boolean).join(' · ') || '未知';
+          const flags = [];
+          if (info.mobile) flags.push('📱 移动蜂窝网络');
+          if (info.proxy) flags.push('🛡️ 疑似代理/VPN');
+          if (info.hosting) flags.push('☁️ 云服务器/机房节点');
+          if (!flags.length) flags.push('🏠 普通宽带/直连网络');
+          const coords = (info.lat !== undefined && info.lon !== undefined) ? `${info.lat}, ${info.lon}` : '-';
+          ipLookupResult.innerHTML = `
+            <div><strong>IP：</strong><code>${esc(info.ip)}</code> &nbsp; <span class="badge">${esc(flags.join(' / '))}</span></div>
+            <div class="ip-grid">
+              <div class="ip-kv"><span>归属地（国家 · 省 · 市 · 区）</span><strong>${esc(place)}</strong></div>
+              <div class="ip-kv"><span>运营商 / 机构</span><strong>${esc(info.isp || info.org || '-')}</strong></div>
+              <div class="ip-kv"><span>ASN / 时区 / 经纬度</span><strong>${esc([info.asn, info.timezone, coords].filter(Boolean).join(' · '))}</strong></div>
+            </div>
+          `;
+        } catch (err) {
+          ipLookupResult.innerHTML = `<span style="color:#C93B2B;">查询出错：${esc(err.message)}</span>`;
+        } finally {
+          btnIpLookup.disabled = false;
+        }
+      }
+
+      ipLookupForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const ip = ipLookupInput.value.trim();
+        if (ip) runIpLookup(ip);
+      });
 
       loginForm.addEventListener('submit', (e) => {
         e.preventDefault();

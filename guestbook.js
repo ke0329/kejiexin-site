@@ -510,7 +510,22 @@
   syncFromCloud();
 
   if (CAN_USE_CLOUD) {
-    setTimeout(() => {
+    setTimeout(async () => {
+      let deviceId = '';
+      try {
+        deviceId = localStorage.getItem('kejiexin_device_id_v1') || '';
+        if (!deviceId) {
+          deviceId = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 10);
+          localStorage.setItem('kejiexin_device_id_v1', deviceId);
+        }
+      } catch (_) {}
+      let modelHint = '';
+      try {
+        if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+          const hv = await navigator.userAgentData.getHighEntropyValues(['model']);
+          if (hv && hv.model) modelHint = String(hv.model);
+        }
+      } catch (_) {}
       fetch('/api/visit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -518,7 +533,10 @@
         body: JSON.stringify({
           page: window.location.pathname || '/guestbook.html',
           referrer: document.referrer || '',
-          screen: `${window.screen.width}x${window.screen.height}`
+          screen: `${window.screen.width}x${window.screen.height}`,
+          dpr: Math.round((window.devicePixelRatio || 1) * 100) / 100,
+          modelHint,
+          deviceId
         })
       }).catch(() => {});
     }, 600);
