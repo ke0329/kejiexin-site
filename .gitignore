@@ -1,0 +1,18 @@
+# Large raw source videos (compressed web versions are in assets/videos/)
+cs2素材/
+assets/videos/clip3_web.mp4
+
+# Raw / unused local materials & scratch notes
+/expressions/
+/assets/debug/
+/assets/微信图片_*.jpg
+/微信图片_*.jpg
+/选中的自拍.jpg
+/ke.txt
+/新建文本文档.txt
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+node_modules/
+.wrangler/
