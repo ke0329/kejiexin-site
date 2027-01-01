@@ -1,0 +1,386 @@
+/**
+ * KEJIEXIN Guestbook Frontend Project
+ * - Persistent localStorage messages, likes, and nested replies
+ * - Tag filtering, keyword search, sorting, URL ?tag=CSGO prefill
+ * - Interactive host avatar reaction on submit
+ */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'kejiexin_guestbook_v3';
+  const LIKED_KEY = 'kejiexin_guestbook_liked_v3';
+
+  const TAG_LABELS = {
+    CSGO: '🎯 CS2 开黑',
+    '摄影': '📷 摄影同好',
+    AI: '🤖 AI 爱好者',
+    '打卡': '☀️ 路过打卡'
+  };
+
+  const REMOVED_SEED_IDS = new Set(['seed-2', 'seed-3', 'seed-4']);
+
+  const DEFAULT_MESSAGES = [
+    {
+      id: 'seed-host-1',
+      name: 'KEJIEXIN（站长）',
+      tag: '打卡',
+      avatar: 'HOST',
+      meta: '深圳 20岁 CS2 AI 摄影',
+      content: '欢迎来到我的个人小站，首页的大头照可以随便捏脸拉扯，松手会Q弹还会脸红。想一起打CS2或者聊摄影和AI的朋友可以直接在下面留言，看到必回。',
+      createdAt: Date.now() - 1000 * 60 * 60 * 18,
+      likes: 0,
+      pinned: true,
+      owned: false,
+      replies: []
+    }
+  ];
+
+  // DOM Elements
+  const form = document.getElementById('gbForm');
+  const nameInput = document.getElementById('gbName');
+  const metaInput = document.getElementById('gbMeta');
+  const contentInput = document.getElementById('gbContent');
+  const charUsed = document.getElementById('charUsed');
+  const tagPicker = document.getElementById('tagPicker');
+  const avatarPicker = document.getElementById('avatarPicker');
+  const filterPills = document.getElementById('filterPills');
+  const searchInput = document.getElementById('gbSearch');
+  const sortSelect = document.getElementById('gbSort');
+  const listEl = document.getElementById('gbList');
+  const statTotal = document.getElementById('statTotal');
+  const statCsgo = document.getElementById('statCsgo');
+  const statLikes = document.getElementById('statLikes');
+  const hostAvatar = document.getElementById('hostAvatar');
+  const hostSpeech = document.getElementById('hostSpeech');
+  const toastEl = document.getElementById('toast');
+
+  let selectedTag = 'CSGO';
+  let selectedAvatar = '🎮';
+  let activeFilter = 'ALL';
+  let searchQuery = '';
+  let sortBy = 'newest';
+  let openReplyId = null;
+  let lastAddedId = null;
+
+  function loadMessages() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          const cleaned = parsed.filter((m) => m && !REMOVED_SEED_IDS.has(m.id));
+          if (cleaned.length > 0) {
+            if (cleaned.length !== parsed.length) {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cleaned));
+            }
+            return cleaned;
+          }
+        }
+      }
+    } catch (_) {}
+    return DEFAULT_MESSAGES.map((m) => ({ ...m, replies: [...m.replies] }));
+  }
+
+  function saveMessages() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(messages));
+    } catch (_) {}
+  }
+
+  function loadLikedSet() {
+    try {
+      const raw = localStorage.getItem(LIKED_KEY);
+      if (raw) return new Set(JSON.parse(raw));
+    } catch (_) {}
+    return new Set();
+  }
+
+  function saveLikedSet() {
+    try {
+      localStorage.setItem(LIKED_KEY, JSON.stringify([...likedIds]));
+    } catch (_) {}
+  }
+
+  let messages = loadMessages();
+  const likedIds = loadLikedSet();
+
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  function formatTime(ts) {
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return '刚刚';
+    if (diffSec < 3600) return Math.floor(diffSec / 60) + ' 分钟前';
+    if (diffSec < 86400) return Math.floor(diffSec / 3600) + ' 小时前';
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function reactHost(expr, speech) {
+    if (!hostAvatar || !hostSpeech) return;
+    hostAvatar.src = `./assets/expressions/${expr}.png`;
+    hostSpeech.textContent = speech;
+    clearTimeout(reactHost._t);
+    reactHost._t = setTimeout(() => {
+      hostAvatar.src = './assets/expressions/smile.png';
+      hostSpeech.textContent = '来了就留句话再走吧。';
+    }, 3200);
+  }
+
+  function updateStats() {
+    statTotal.textContent = String(messages.length);
+    statCsgo.textContent = String(messages.filter((m) => m.tag === 'CSGO').length);
+    statLikes.textContent = String(messages.reduce((sum, m) => sum + (m.likes || 0), 0));
+  }
+
+  function renderList() {
+    updateStats();
+    const q = searchQuery.trim().toLowerCase();
+    let visible = messages.filter((m) => {
+      if (activeFilter !== 'ALL' && m.tag !== activeFilter) return false;
+      if (q) {
+        const hay = `${m.name} ${m.meta || ''} ${m.content} ${m.tag}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    visible.sort((a, b) => {
+      if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
+      if (sortBy === 'hottest') return (b.likes - a.likes) || (b.createdAt - a.createdAt);
+      return b.createdAt - a.createdAt;
+    });
+
+    if (visible.length === 0) {
+      listEl.innerHTML = `
+        <div class="empty-state">
+          <p>暂时还没有匹配这条筛选条件的留言，快来抢占沙发吧。</p>
+        </div>
+      `;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    visible.forEach((m) => {
+      const card = document.createElement('article');
+      card.className = 'msg-card' + (m.pinned ? ' pinned' : '') + (m.id === lastAddedId ? ' just-added' : '');
+      const isLiked = likedIds.has(m.id);
+      const avaHtml = m.avatar === 'HOST'
+        ? `<img src="./assets/expressions/wink.png" alt="KEJIEXIN" />`
+        : escapeHtml(m.avatar || '✨');
+
+      const repliesHtml = (m.replies || []).map((r) => `
+        <div class="reply-item">
+          <strong>${escapeHtml(r.name)}</strong>${escapeHtml(r.text)}<time>${formatTime(r.createdAt)}</time>
+        </div>
+      `).join('');
+
+      const replyFormHtml = openReplyId === m.id ? `
+        <form class="reply-form" data-reply-form="${m.id}">
+          <input class="reply-name" type="text" maxlength="20" placeholder="你的昵称" value="${escapeHtml(nameInput.value.trim())}" required />
+          <input class="reply-text" type="text" maxlength="160" placeholder="写一句回复…" required />
+          <button type="submit">发送</button>
+        </form>
+      ` : '';
+
+      card.innerHTML = `
+        <div class="msg-top">
+          <div class="msg-author">
+            <div class="msg-ava">${avaHtml}</div>
+            <div>
+              <div class="msg-name-row">
+                <span class="msg-name">${escapeHtml(m.name)}</span>
+                ${m.pinned ? '<span class="msg-tag pin">置顶</span>' : ''}
+                <span class="msg-tag">${escapeHtml(TAG_LABELS[m.tag] || m.tag)}</span>
+              </div>
+              <div class="msg-meta-line">
+                ${m.meta ? escapeHtml(m.meta) + ' · ' : ''}${formatTime(m.createdAt)}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="msg-body">${escapeHtml(m.content)}</div>
+        <div class="msg-actions">
+          <button type="button" class="act-btn ${isLiked ? 'liked' : ''}" data-like="${m.id}">
+            ${isLiked ? '❤️' : '🤍'} <span>${m.likes || 0}</span>
+          </button>
+          <button type="button" class="act-btn" data-toggle-reply="${m.id}">
+            💬 回复${m.replies && m.replies.length ? ` (${m.replies.length})` : ''}
+          </button>
+          ${m.owned ? `<button type="button" class="act-btn danger" data-delete="${m.id}">🗑 删除</button>` : ''}
+        </div>
+        ${(repliesHtml || replyFormHtml) ? `<div class="replies-box">${repliesHtml}${replyFormHtml}</div>` : ''}
+      `;
+
+      // Bind card actions
+      card.querySelector('[data-like]').addEventListener('click', () => {
+        if (likedIds.has(m.id)) {
+          likedIds.delete(m.id);
+          m.likes = Math.max(0, (m.likes || 0) - 1);
+        } else {
+          likedIds.add(m.id);
+          m.likes = (m.likes || 0) + 1;
+          reactHost('wink', '谢谢你的点赞！');
+        }
+        saveLikedSet();
+        saveMessages();
+        renderList();
+      });
+
+      card.querySelector('[data-toggle-reply]').addEventListener('click', () => {
+        openReplyId = openReplyId === m.id ? null : m.id;
+        renderList();
+      });
+
+      const delBtn = card.querySelector('[data-delete]');
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          messages = messages.filter((item) => item.id !== m.id);
+          saveMessages();
+          renderList();
+          showToast('已删除这条留言');
+        });
+      }
+
+      const rForm = card.querySelector('[data-reply-form]');
+      if (rForm) {
+        rForm.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const rName = rForm.querySelector('.reply-name').value.trim();
+          const rText = rForm.querySelector('.reply-text').value.trim();
+          if (!rName || !rText) {
+            showToast('请填写昵称和回复内容');
+            return;
+          }
+          m.replies = m.replies || [];
+          m.replies.push({
+            id: 'rep-' + Date.now(),
+            name: rName,
+            text: rText,
+            createdAt: Date.now()
+          });
+          openReplyId = null;
+          saveMessages();
+          renderList();
+          reactHost('laugh', '收到新回复啦！');
+          showToast('回复发布成功');
+        });
+      }
+
+      listEl.appendChild(card);
+    });
+    lastAddedId = null;
+  }
+
+  // Composer Pickers
+  tagPicker.addEventListener('click', (e) => {
+    const btn = e.target.closest('.tag-opt');
+    if (!btn) return;
+    selectedTag = btn.dataset.tag;
+    tagPicker.querySelectorAll('.tag-opt').forEach((b) => b.classList.toggle('active', b === btn));
+  });
+
+  avatarPicker.addEventListener('click', (e) => {
+    const btn = e.target.closest('.ava-opt');
+    if (!btn) return;
+    selectedAvatar = btn.dataset.ava;
+    avatarPicker.querySelectorAll('.ava-opt').forEach((b) => b.classList.toggle('active', b === btn));
+  });
+
+  contentInput.addEventListener('input', () => {
+    charUsed.textContent = String(contentInput.value.length);
+  });
+
+  contentInput.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      form.requestSubmit();
+    }
+  });
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = nameInput.value.trim();
+    const meta = metaInput.value.trim();
+    const content = contentInput.value.trim();
+    if (!name) {
+      showToast('先填一个你的昵称吧～');
+      nameInput.focus();
+      return;
+    }
+    if (!content) {
+      showToast('留言内容不能为空哦～');
+      contentInput.focus();
+      return;
+    }
+
+    const newMsg = {
+      id: 'msg-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+      name,
+      tag: selectedTag,
+      avatar: selectedAvatar,
+      meta,
+      content,
+      createdAt: Date.now(),
+      likes: 0,
+      pinned: false,
+      owned: true,
+      replies: []
+    };
+
+    messages.unshift(newMsg);
+    lastAddedId = newMsg.id;
+    saveMessages();
+    contentInput.value = '';
+    charUsed.textContent = '0';
+
+    // Ensure user immediately sees their new note
+    activeFilter = 'ALL';
+    filterPills.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'ALL'));
+    renderList();
+
+    reactHost('laugh', `谢谢 ${name} 的留言！`);
+    showToast('留言发布成功，已保存到本地 ✨');
+  });
+
+  // Filters, Search, Sort
+  filterPills.addEventListener('click', (e) => {
+    const btn = e.target.closest('.filter-btn');
+    if (!btn) return;
+    activeFilter = btn.dataset.filter;
+    filterPills.querySelectorAll('.filter-btn').forEach((b) => b.classList.toggle('active', b === btn));
+    renderList();
+  });
+
+  searchInput.addEventListener('input', () => {
+    searchQuery = searchInput.value;
+    renderList();
+  });
+
+  sortSelect.addEventListener('change', () => {
+    sortBy = sortSelect.value;
+    renderList();
+  });
+
+  // Handle URL ?tag=CSGO pre-selection
+  const params = new URLSearchParams(window.location.search);
+  const preTag = params.get('tag');
+  if (preTag && TAG_LABELS[preTag]) {
+    selectedTag = preTag;
+    tagPicker.querySelectorAll('.tag-opt').forEach((b) => b.classList.toggle('active', b.dataset.tag === preTag));
+  }
+
+  renderList();
+})();

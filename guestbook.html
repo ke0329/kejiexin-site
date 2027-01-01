@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>访客留言板 · KEJIEXIN</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@500;700;800;900&family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./guestbook.css" />
+</head>
+<body class="gb-body">
+  <header class="site-header">
+    <nav class="navbar" aria-label="主导航">
+      <a class="nav-brand" href="./index.html#home">
+        <span class="brand-dot"></span>
+        <span>KEJIEXIN</span>
+      </a>
+      <div class="nav-links">
+        <a href="./index.html#home" class="nav-link">主页</a>
+        <a href="./index.html#about" class="nav-link">关于我</a>
+        <a href="./index.html#portfolio" class="nav-link">作品集</a>
+        <a href="./index.html#gaming" class="nav-link">Game Player</a>
+        <a href="./index.html#contact" class="nav-link">联系方式</a>
+        <a href="./guestbook.html" class="nav-guestbook active-page">留言板</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="gb-main">
+    <!-- Hero Banner -->
+    <section class="gb-hero">
+      <div class="gb-hero-left">
+        <p class="gb-eyebrow">GUESTBOOK · 访客脚印</p>
+        <h1 class="gb-title display-gradient">SAY HI TO KEJIEXIN</h1>
+        <p class="gb-desc">欢迎光临我的小站，想约CS2开黑，交流摄影构图，聊聊AI新鲜玩法，或者单纯打个招呼，都可以在这里写下留言。</p>
+        <div class="gb-stats">
+          <div class="gb-stat-pill">
+            <strong id="statTotal">0</strong>
+            <span>条留言</span>
+          </div>
+          <div class="gb-stat-pill">
+            <strong id="statCsgo">0</strong>
+            <span>条开黑约局</span>
+          </div>
+          <div class="gb-stat-pill">
+            <strong id="statLikes">0</strong>
+            <span>次点赞</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="gb-hero-right">
+        <div class="gb-avatar-card">
+          <img id="hostAvatar" src="./assets/expressions/smile.png" alt="KEJIEXIN 欢迎头像" />
+          <span class="gb-speech" id="hostSpeech">来了就留句话再走吧。</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Composer + Wall Layout -->
+    <section class="gb-layout">
+      <!-- Left: Compose Form -->
+      <aside class="gb-composer-card">
+        <div class="composer-head">
+          <h2>写一条新留言</h2>
+          <span class="storage-badge">本地即时保存</span>
+        </div>
+
+        <form id="gbForm" class="gb-form" novalidate>
+          <div class="field">
+            <label for="gbName">你的昵称 <span class="req">*</span></label>
+            <input id="gbName" type="text" maxlength="24" placeholder="比如：深圳枪男 / 路过的摄影师" required />
+          </div>
+
+          <div class="field">
+            <label>选择身份标签</label>
+            <div class="tag-picker" id="tagPicker" role="radiogroup" aria-label="身份标签">
+              <button type="button" class="tag-opt active" data-tag="CSGO">🎯 CS2 开黑</button>
+              <button type="button" class="tag-opt" data-tag="摄影">📷 摄影同好</button>
+              <button type="button" class="tag-opt" data-tag="AI">🤖 AI 爱好者</button>
+              <button type="button" class="tag-opt" data-tag="打卡">☀️ 路过打卡</button>
+            </div>
+          </div>
+
+          <div class="field-row">
+            <div class="field">
+              <label>选个贴纸头像</label>
+              <div class="avatar-picker" id="avatarPicker">
+                <button type="button" class="ava-opt active" data-ava="🎮">🎮</button>
+                <button type="button" class="ava-opt" data-ava="📸">📸</button>
+                <button type="button" class="ava-opt" data-ava="🤖">🤖</button>
+                <button type="button" class="ava-opt" data-ava="🍋">🍋</button>
+                <button type="button" class="ava-opt" data-ava="🐶">🐶</button>
+                <button type="button" class="ava-opt" data-ava="✨">✨</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="gbMeta">附加信息（选填）</label>
+            <input id="gbMeta" type="text" maxlength="40" placeholder="Steam ID，城市或常用相机" />
+          </div>
+
+          <div class="field">
+            <div class="label-row">
+              <label for="gbContent">想说的话 <span class="req">*</span></label>
+              <span class="char-count"><span id="charUsed">0</span>/300</span>
+            </div>
+            <textarea id="gbContent" rows="4" maxlength="300" placeholder="来约一局Mirage，或者聊聊你最喜欢的城市照片吧。" required></textarea>
+          </div>
+
+          <button type="submit" class="contact-btn gb-submit-btn">发布留言 ✨</button>
+        </form>
+      </aside>
+
+      <!-- Right: Filterable Message Wall -->
+      <div class="gb-wall-col">
+        <div class="gb-toolbar">
+          <div class="filter-pills" id="filterPills">
+            <button type="button" class="filter-btn active" data-filter="ALL">全部</button>
+            <button type="button" class="filter-btn" data-filter="CSGO">🎯 CS2 开黑</button>
+            <button type="button" class="filter-btn" data-filter="摄影">📷 摄影同好</button>
+            <button type="button" class="filter-btn" data-filter="AI">🤖 AI 爱好者</button>
+            <button type="button" class="filter-btn" data-filter="打卡">☀️ 路过打卡</button>
+          </div>
+
+          <div class="toolbar-right">
+            <input id="gbSearch" class="search-input" type="search" placeholder="搜索昵称或内容…" />
+            <select id="gbSort" class="sort-select" aria-label="排序方式">
+              <option value="newest">最新优先</option>
+              <option value="hottest">点赞最多</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="gb-list" id="gbList"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 KEJIEXIN · 访客留言板</p>
+    <div class="footer-links">
+      <a href="./index.html#home">← 返回个人主页</a>
+      <a href="./index.html#contact">社媒联系方式</a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./guestbook.js"></script>
+</body>
+</html>

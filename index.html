@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KEJIEXIN — 个人主页 · 深圳 · CS2 · 旅拍 · AI 兴趣爱好者</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@400;500;600;700;800;900&family=Noto+Sans+SC:wght@300;400;500;700;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- Fixed Frosted Pale-Yellow Navbar -->
+  <header class="site-header" id="siteHeader">
+    <nav class="navbar" aria-label="主导航">
+      <a class="nav-brand" href="#home">
+        <span class="brand-dot"></span>
+        <span>KEJIEXIN</span>
+      </a>
+      <div class="nav-links" id="navLinks">
+        <a href="#home" class="nav-link active" data-section="home">主页</a>
+        <a href="#about" class="nav-link" data-section="about">关于我</a>
+        <a href="#portfolio" class="nav-link" data-section="portfolio">作品集</a>
+        <a href="#gaming" class="nav-link" data-section="gaming">Game Player</a>
+        <a href="#contact" class="nav-link" data-section="contact">联系方式</a>
+        <a href="./guestbook.html" class="nav-guestbook">留言板 ↗</a>
+      </div>
+    </nav>
+  </header>
+
+  <main class="site-main">
+    <!-- ===== 1. HERO SECTION ===== -->
+    <section class="hero" id="home">
+      <div class="hero-bg-glow" aria-hidden="true"></div>
+
+      <div class="hero-inner">
+        <div class="hero-title-wrap fade-in" style="--fade-y: 32px;" data-delay="60">
+          <p class="hero-kicker">SHENZHEN · AGE 20 · CS2 / AI / PHOTOGRAPHY</p>
+          <h1 class="hero-title display-gradient">HI, I'M KEJIEXIN</h1>
+        </div>
+
+        <div class="hero-spacer"></div>
+
+        <div class="hero-bottom">
+          <div class="fade-in" style="--fade-y: 18px;" data-delay="220">
+            <p class="hero-tagline">20岁深圳上班族，平时玩点FPS游戏，也是AI兴趣爱好者，喜欢背上相机去旅拍记录生活。</p>
+          </div>
+          <div class="hero-actions fade-in" style="--fade-y: 18px;" data-delay="300">
+            <a href="./guestbook.html" class="secondary-btn">去留言板踩踩</a>
+            <a href="#contact" class="contact-btn">找我开黑 / 联系我</a>
+          </div>
+        </div>
+      </div>
+
+      <!-- Centerpiece: Large Interactive Q-Bouncy WebGL Headshot -->
+      <div class="hero-portrait-wrap" id="portraitWrap">
+        <div class="hero-portrait-stage">
+          <canvas id="head-canvas" aria-label="KEJIEXIN 可拉扯 Q 弹交互大头照"></canvas>
+          <div class="loading-overlay" id="loading-overlay">
+            <div class="spinner"></div>
+            <p id="loading-text">正在加载 17 组表情纹理</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 2. DUAL-ROW SCROLL MARQUEE ===== -->
+    <section class="marquee-section" id="marqueeSection" aria-label="5城旅拍精选滚动墙">
+      <div class="marquee-rows">
+        <div class="marquee-track">
+          <div class="marquee-row" id="marqueeRow1"></div>
+        </div>
+        <div class="marquee-track">
+          <div class="marquee-row" id="marqueeRow2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 3. ABOUT ME SECTION ===== -->
+    <section class="about-section" id="about">
+      <!-- Subtle Fresh Floating Stickers -->
+      <div class="about-sticker tl fade-in" style="--fade-x: -60px; --fade-y: 0px;" data-delay="80">
+        <span class="sticker-icon">⌖</span>
+        <div>
+          <strong>CS2 PLAYER</strong>
+          <small>Only Mirage</small>
+        </div>
+      </div>
+      <div class="about-sticker bl fade-in" style="--fade-x: -60px; --fade-y: 0px;" data-delay="180">
+        <span class="sticker-icon">✦</span>
+        <div>
+          <strong>AI ENTHUSIAST</strong>
+          <small>AI 兴趣爱好者</small>
+        </div>
+      </div>
+      <div class="about-sticker tr fade-in" style="--fade-x: 60px; --fade-y: 0px;" data-delay="120">
+        <span class="sticker-icon">◎</span>
+        <div>
+          <strong>TRAVEL SHOT</strong>
+          <small>香港 上海 南京 厦门 北京</small>
+        </div>
+      </div>
+      <div class="about-sticker br fade-in" style="--fade-x: 60px; --fade-y: 0px;" data-delay="220">
+        <span class="sticker-icon">☀</span>
+        <div>
+          <strong>SHENZHEN · 20</strong>
+          <small>认真生活，保持热爱。</small>
+        </div>
+      </div>
+
+      <div class="about-content">
+        <div class="about-inner">
+          <div class="fade-in" style="--fade-y: 36px;" data-delay="0">
+            <p class="section-eyebrow">关于我 · WHO AM I</p>
+            <h2 class="section-heading display-gradient">ABOUT ME</h2>
+          </div>
+          <p class="about-text" id="animatedText"></p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 4. HOBBIES / HIGHLIGHTS SHEET ===== -->
+    <section class="highlights-section" id="highlights">
+      <div class="fade-in" style="--fade-y: 36px;" data-delay="0">
+        <p class="section-eyebrow dark">兴趣标签 · WHAT I LOVE</p>
+        <h2 class="highlights-heading">INTERESTS</h2>
+      </div>
+      <div class="services-list" id="hobbiesList"></div>
+    </section>
+
+    <!-- ===== 5. TRAVEL PORTFOLIO SECTION (5 CITIES, 26 PHOTOS) ===== -->
+    <section class="portfolio-section" id="portfolio">
+      <div class="portfolio-heading-wrap">
+        <div class="fade-in" style="--fade-y: 36px;" data-delay="0">
+          <p class="section-eyebrow">旅拍摄影 · TRAVEL PORTFOLIO</p>
+          <h2 class="section-heading display-gradient">PORTFOLIO</h2>
+          <p class="section-lead">收录香港，上海，南京，厦门和北京共26张旅拍实拍，点击任意照片可全屏欣赏。</p>
+        </div>
+      </div>
+
+      <div id="portfolioChapters"></div>
+
+      <!-- Full 26-Photo City-Filterable Gallery Wall -->
+      <div class="all-photos-wrap fade-in" style="--fade-y: 30px;" data-delay="60">
+        <div class="all-photos-header">
+          <div>
+            <h3 id="galleryHeading">全部 26 张城市旅拍墙</h3>
+            <p class="gallery-sub">点击大图浏览，支持左右方向键切换。</p>
+          </div>
+          <div class="city-filter-bar" id="cityFilterBar" role="tablist" aria-label="按城市筛选照片"></div>
+        </div>
+        <div class="all-photos-grid" id="allPhotosGrid"></div>
+      </div>
+    </section>
+
+    <!-- ===== 6. GAME PLAYER (CS2 REAL VIDEOS + STEAM ID) ===== -->
+    <section class="gaming-section" id="gaming">
+      <div class="gaming-inner">
+        <div class="fade-in" style="--fade-y: 36px;" data-delay="0">
+          <p class="section-eyebrow">GAME PLAYER · CS2 HIGHLIGHTS</p>
+          <h2 class="section-heading display-gradient">GAME PLAYER</h2>
+          <p class="section-lead">平时主玩CS2，只打Mirage一张图，欢迎看我的实录集锦，也欢迎加Steam好友一起开黑。</p>
+        </div>
+
+        <div class="gaming-theater fade-in" style="--fade-y: 30px;" data-delay="100">
+          <!-- Main Native HTML5 Video Player -->
+          <div class="theater-stage">
+            <div class="theater-bar">
+              <span class="theater-badge" id="theaterBadge">CS2 实录 · 集锦一</span>
+              <span class="theater-hint" id="theaterHint">地图 Mirage</span>
+            </div>
+            <div class="theater-screen" id="theaterScreen">
+              <video id="realVideoPlayer" class="real-video" controls playsinline preload="metadata"></video>
+            </div>
+            <div class="theater-meta">
+              <div>
+                <span class="clip-map-pill" id="clipMapPill">Mirage</span>
+                <span class="clip-weapon-pill">CS2 实录</span>
+                <h3 id="clipTitle">集锦一</h3>
+                <p id="clipSummary">CS2 实战高光实录，专注 Mirage 点位博弈与精彩击杀瞬间。</p>
+              </div>
+              <div class="theater-controls">
+                <a class="contact-btn btn-sm" href="./guestbook.html?tag=CSGO">留言约一局</a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Playlist (集锦一 / 集锦二) & Steam Card -->
+          <aside class="theater-sidebar">
+            <div class="playlist-card">
+              <h4>高光集锦切换</h4>
+              <div class="playlist-items" id="videoPlaylist"></div>
+            </div>
+
+            <div class="squad-card">
+              <div class="squad-top">
+                <span class="squad-dot"></span>
+                <strong>Steam 游戏名片</strong>
+              </div>
+              <div class="steam-id-box">
+                <div>
+                  <span class="steam-label">STEAM ID</span>
+                  <strong class="steam-code" id="steamIdText">1853062645</strong>
+                </div>
+                <button type="button" class="steam-copy-btn" id="btnCopySteam">复制 ID</button>
+              </div>
+              <ul class="squad-stats">
+                <li><span>常玩地图</span><strong>Mirage</strong></li>
+                <li><span>主玩游戏</span><strong>CS2 / FPS</strong></li>
+                <li><span>上线时间</span><strong>工作日晚上，周末全天</strong></li>
+                <li><span>坐标</span><strong>广东 深圳</strong></li>
+              </ul>
+              <a href="./guestbook.html?tag=CSGO" class="squad-cta">去留言板留下你的 Steam ID →</a>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 7. CONTACT SECTION (3 BEAUTIFIED SOCIAL CARDS, NO TWITTER) ===== -->
+    <section class="contact-section" id="contact">
+      <div class="contact-inner">
+        <div class="fade-in" style="--fade-y: 36px;" data-delay="0">
+          <p class="section-eyebrow">找到我 · SOCIAL &amp; CONTACT</p>
+          <h2 class="section-heading display-gradient">CONTACT ME</h2>
+          <p class="section-lead">以下是我的3个常用平台名片，支持一键复制账号或点击放大扫码。</p>
+        </div>
+
+        <div class="social-grid" id="socialGrid"></div>
+
+        <!-- Guestbook Banner CTA -->
+        <div class="guestbook-banner fade-in" style="--fade-y: 24px;" data-delay="140">
+          <div class="gb-banner-left">
+            <img src="./assets/expressions/smile.png" alt="KEJIEXIN 微笑头像" class="gb-mini-avatar" />
+            <div>
+              <h3>来都来了，去留言板留下一句脚印吧。</h3>
+              <p>无论你是想一起打CS2，交流摄影，聊AI，还是单纯路过打卡，我都非常欢迎。</p>
+            </div>
+          </div>
+          <a href="./guestbook.html" class="contact-btn">进入访客留言板 ↗</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <p>© 2026 KEJIEXIN · 深圳 · 淡黄色小清新个人主页</p>
+    <div class="footer-links">
+      <a href="#home">回到顶部 ↑</a>
+      <a href="./guestbook.html">访客留言板</a>
+    </div>
+  </footer>
+
+  <!-- Fullscreen Lightbox (Photos & Social QR Zoom) -->
+  <div class="lightbox" id="lightbox" aria-hidden="true" role="dialog">
+    <button class="lb-close" id="lbClose" type="button" aria-label="关闭大图">✕</button>
+    <button class="lb-nav lb-prev" id="lbPrev" type="button" aria-label="上一张">‹</button>
+    <figure class="lb-figure">
+      <img id="lbImg" src="" alt="" />
+      <figcaption id="lbCaption"></figcaption>
+    </figure>
+    <button class="lb-nav lb-next" id="lbNext" type="button" aria-label="下一张">›</button>
+  </div>
+
+  <!-- Copy Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./site-data.js"></script>
+  <script src="./webgl-head.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
