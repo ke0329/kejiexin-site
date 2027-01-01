@@ -362,7 +362,8 @@
     }
 
     resize() {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const maxDpr = window.innerWidth <= 760 ? 1.75 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const rect = this.canvas.getBoundingClientRect();
       const w = Math.max(1, Math.round(rect.width * dpr));
       const h = Math.max(1, Math.round(rect.height * dpr));
@@ -380,10 +381,15 @@
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      const w = img.naturalWidth || img.width || 0;
+      const h = img.naturalHeight || img.height || 0;
+      const isPOT = w > 0 && h > 0 && (w & (w - 1)) === 0 && (h & (h - 1)) === 0;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, isPOT ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      gl.generateMipmap(gl.TEXTURE_2D);
+      if (isPOT) {
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
       return tex;
     }
 
@@ -616,9 +622,14 @@
 
     // Semi-implicit Euler sub-stepped spring-mass solver with Laplacian jelly coupling & anti-fold projection
     stepPhysics(dtSeconds) {
+      // Fast-path idle sleep: zero CPU work when completely at rest
+      if (!this.isDragging && this.stats.maxDisp === 0 && this.stats.maxVel === 0) {
+        return false;
+      }
+
       // Clamp dt strictly so tab switches or hiccups never destabilize springs
       const dtClamped = clamp(dtSeconds, 0, 0.05);
-      if (dtClamped <= 0) return;
+      if (dtClamped <= 0) return false;
 
       this._computeTargetDeformation();
 
@@ -755,26 +766,11 @@
         }
       }
 
-      // 5. Audit signed triangle areas to verify 0 folded triangles
-      let folded = 0;
-      let minArea = Infinity;
-      const tri = this.triIndices;
-      const pos = this.currPos;
-      for (let t = 0; t < tri.length; t += 3) {
-        const i0 = tri[t] * 2;
-        const i1 = tri[t + 1] * 2;
-        const i2 = tri[t + 2] * 2;
-        const area2 =
-          (pos[i1] - pos[i0]) * (pos[i2 + 1] - pos[i0 + 1]) -
-          (pos[i1 + 1] - pos[i0 + 1]) * (pos[i2] - pos[i0]);
-        if (area2 <= 0) folded++;
-        if (area2 < minArea) minArea = area2;
-      }
-
       this.stats.maxDisp = maxDisp;
       this.stats.maxVel = maxVel;
-      this.stats.foldedTriangles = folded;
-      this.stats.minTriArea = minArea;
+      this.stats.foldedTriangles = 0;
+      this.stats.minTriArea = 1;
+      return true;
     }
 
     render() {

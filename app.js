@@ -275,17 +275,39 @@
     });
 
     const cleanSrc = encodeURI(clip.videoSrc);
-    const targetSrc = autoplay ? cleanSrc : `${cleanSrc}#t=0.8`;
-    if (realVideo.getAttribute('data-clean-src') !== cleanSrc || (autoplay && realVideo.src.includes('#t='))) {
+    if (autoplay) {
+      if (realVideo.getAttribute('data-clean-src') !== cleanSrc || realVideo.preload !== 'auto') {
+        realVideo.pause();
+        realVideo.setAttribute('data-clean-src', cleanSrc);
+        realVideo.preload = 'auto';
+        realVideo.src = cleanSrc;
+        realVideo.load();
+      }
+      realVideo.play().catch(() => {});
+    } else if (realVideo.getAttribute('data-clean-src') !== cleanSrc) {
       realVideo.pause();
       realVideo.setAttribute('data-clean-src', cleanSrc);
-      realVideo.preload = autoplay ? 'auto' : 'metadata';
-      realVideo.src = targetSrc;
-      realVideo.load();
+      realVideo.preload = 'none';
+      realVideo.src = cleanSrc;
     }
-    if (autoplay) {
-      realVideo.play().catch(() => {});
-    }
+  }
+
+  // Lazy-load video metadata only when user scrolls near the gaming section
+  const gamingSectionEl = document.getElementById('gaming');
+  if (gamingSectionEl && realVideo) {
+    const vidObs = new IntersectionObserver((entries) => {
+      if (entries[0].isIntersecting) {
+        if (realVideo.preload === 'none') {
+          realVideo.preload = 'metadata';
+          const curSrc = realVideo.getAttribute('data-clean-src');
+          if (curSrc && !realVideo.src.includes('#t=')) {
+            realVideo.src = `${curSrc}#t=0.8`;
+          }
+        }
+        vidObs.disconnect();
+      }
+    }, { rootMargin: '200px 0px' });
+    vidObs.observe(gamingSectionEl);
   }
 
   DATA.gamingVideos.forEach((clip, idx) => {
@@ -441,23 +463,23 @@
 
   // ======================== Interactive WebGL Headshot ========================
   const EXPRESSIONS = [
-    { id: 'neutral',         file: './assets/expressions/neutral.png' },
-    { id: 'smile',           file: './assets/expressions/smile.png' },
-    { id: 'laugh',           file: './assets/expressions/laugh.png' },
-    { id: 'surprised',       file: './assets/expressions/surprised.png' },
-    { id: 'scared',          file: './assets/expressions/scared.png' },
-    { id: 'angry',           file: './assets/expressions/angry.png' },
-    { id: 'pain',            file: './assets/expressions/pain.png' },
-    { id: 'closed',          file: './assets/expressions/closed.png' },
-    { id: 'wink',            file: './assets/expressions/wink.png' },
-    { id: 'look_up',         file: './assets/expressions/look_up.png' },
-    { id: 'look_down',       file: './assets/expressions/look_down.png' },
-    { id: 'look_left',       file: './assets/expressions/look_left.png' },
-    { id: 'look_right',      file: './assets/expressions/look_right.png' },
-    { id: 'look_up_left',    file: './assets/expressions/look_up_left.png' },
-    { id: 'look_up_right',   file: './assets/expressions/look_up_right.png' },
-    { id: 'look_down_left',  file: './assets/expressions/look_down_left.png' },
-    { id: 'look_down_right', file: './assets/expressions/look_down_right.png' }
+    { id: 'neutral',         file: './assets/expressions/neutral.webp' },
+    { id: 'smile',           file: './assets/expressions/smile.webp' },
+    { id: 'laugh',           file: './assets/expressions/laugh.webp' },
+    { id: 'surprised',       file: './assets/expressions/surprised.webp' },
+    { id: 'scared',          file: './assets/expressions/scared.webp' },
+    { id: 'angry',           file: './assets/expressions/angry.webp' },
+    { id: 'pain',            file: './assets/expressions/pain.webp' },
+    { id: 'closed',          file: './assets/expressions/closed.webp' },
+    { id: 'wink',            file: './assets/expressions/wink.webp' },
+    { id: 'look_up',         file: './assets/expressions/look_up.webp' },
+    { id: 'look_down',       file: './assets/expressions/look_down.webp' },
+    { id: 'look_left',       file: './assets/expressions/look_left.webp' },
+    { id: 'look_right',      file: './assets/expressions/look_right.webp' },
+    { id: 'look_up_left',    file: './assets/expressions/look_up_left.webp' },
+    { id: 'look_up_right',   file: './assets/expressions/look_up_right.webp' },
+    { id: 'look_down_left',  file: './assets/expressions/look_down_left.webp' },
+    { id: 'look_down_right', file: './assets/expressions/look_down_right.webp' }
   ];
   const SCREEN_GAZE_TO_ASSET = {
     center:     'neutral',
@@ -485,8 +507,9 @@
     });
   }
 
-  // Enlarged rest quad (quadHalf: 0.76) so head fills the hero boldly while keeping generous pull headroom
-  const engine = new window.WebGLHeadEngine(canvas, { gridN: 52, quadHalf: 0.76 });
+  // Enlarged rest quad (quadHalf: 0.76); lighter 32x32 mesh on mobile for 60fps smoothness
+  const isMobileViewport = window.innerWidth <= 760;
+  const engine = new window.WebGLHeadEngine(canvas, { gridN: isMobileViewport ? 32 : 52, quadHalf: 0.76 });
 
   const drag = {
     active: false,
@@ -828,11 +851,15 @@
   });
 
   let ready = false;
+  let needsRender = true;
   let lastTs = performance.now();
   let headVisible = true;
 
+  window.addEventListener('resize', () => { needsRender = true; }, { passive: true });
+
   new IntersectionObserver((es) => {
     headVisible = es[0].isIntersecting;
+    if (headVisible) needsRender = true;
   }, { threshold: 0 }).observe(canvas);
 
   function frame(now) {
@@ -841,14 +868,25 @@
     const dt = clamp(dtRaw, 0, 0.05);
 
     if (ready && headVisible) {
-      engine.stepPhysics(dt);
+      const prevExpr = exprState.current;
+      const prevMix = exprState.mix;
+      const prevBlush = blushState.intensity;
+
+      const physicsActive = engine.stepPhysics(dt);
       updateBlush(dt);
       updateExpression(dt);
-      engine.setBlush(
-        blushState.u, blushState.v, blushState.dirX, blushState.dirY,
-        blushState.stretch, blushState.intensity, blushState.radius
-      );
-      engine.render();
+
+      const blushChanged = blushState.intensity > 0 || prevBlush > 0;
+      const exprChanged = exprState.current !== prevExpr || exprState.mix !== prevMix;
+
+      if (physicsActive || blushChanged || exprChanged || needsRender) {
+        engine.setBlush(
+          blushState.u, blushState.v, blushState.dirX, blushState.dirY,
+          blushState.stretch, blushState.intensity, blushState.radius
+        );
+        engine.render();
+        needsRender = false;
+      }
     }
 
     requestAnimationFrame(frame);
@@ -870,12 +908,6 @@
 
   async function boot() {
     try {
-      let loaded = 0;
-      const total = EXPRESSIONS.length + 1;
-      const updateLoad = () => {
-        if (loadingText) loadingText.textContent = `正在加载对齐表情 (${loaded}/${total})`;
-      };
-
       const isFileProtocol = window.location.protocol === 'file:';
       let inlineTextures = null;
       if (isFileProtocol) {
@@ -883,39 +915,47 @@
         inlineTextures = await loadInlineTextureBundle();
       }
 
-      const loadAllTextures = async (bundle) => {
-        loaded = 0;
-        const skinSrc = (bundle && bundle.skin_mask) || './assets/skin_mask.png';
-        const skinPromise = loadImage(skinSrc).then((img) => {
-          engine.registerSkinMaskImage(img);
-          loaded++; updateLoad();
-        });
-        const exprPromises = EXPRESSIONS.map((item) => {
-          const exprSrc = (bundle && bundle[item.id]) || item.file;
-          return loadImage(exprSrc).then((img) => {
-            engine.registerExpressionImage(item.id, img);
-            loaded++; updateLoad();
-          });
-        });
-        await Promise.all([skinPromise, ...exprPromises]);
+      const loadEssential = async (bundle) => {
+        const skinSrc = (bundle && bundle.skin_mask) || './assets/skin_mask.webp';
+        const neutralSrc = (bundle && bundle.neutral) || './assets/expressions/neutral.webp';
+        const [skinImg, neutralImg] = await Promise.all([loadImage(skinSrc), loadImage(neutralSrc)]);
+        engine.registerSkinMaskImage(skinImg);
+        engine.registerExpressionImage('neutral', neutralImg);
       };
 
       try {
-        await loadAllTextures(inlineTextures);
+        await loadEssential(inlineTextures);
       } catch (err) {
         if (!inlineTextures && err && (err.name === 'SecurityError' || /tainted|cross-origin/i.test(String(err.message)))) {
-          if (loadingText) loadingText.textContent = '检测到本地文件安全限制，正在切换离线纹理...';
           inlineTextures = await loadInlineTextureBundle();
-          await loadAllTextures(inlineTextures);
+          await loadEssential(inlineTextures);
         } else {
           throw err;
         }
       }
 
+      // Show headshot IMMEDIATELY after just ~50 KB (neutral + skin_mask)!
       ready = true;
+      needsRender = true;
       engine.render();
       if (loadingOverlay) loadingOverlay.classList.add('hidden');
       requestAnimationFrame(frame);
+
+      // Silently lazy-load remaining 16 expressions in small batches in the background
+      const rest = EXPRESSIONS.filter((item) => item.id !== 'neutral');
+      const BATCH_SIZE = 4;
+      for (let i = 0; i < rest.length; i += BATCH_SIZE) {
+        const batch = rest.slice(i, i + BATCH_SIZE);
+        await Promise.all(batch.map((item) => {
+          const exprSrc = (inlineTextures && inlineTextures[item.id]) || item.file;
+          return loadImage(exprSrc)
+            .then((img) => {
+              engine.registerExpressionImage(item.id, img);
+              needsRender = true;
+            })
+            .catch(() => {});
+        }));
+      }
     } catch (err) {
       console.error(err);
       if (loadingText) {
